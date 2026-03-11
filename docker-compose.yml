@@ -1,0 +1,98 @@
+version: '3.8'
+
+services:
+  # Patient Service Database
+  patient-db:
+    image: postgres:15.10
+    container_name: patient-postgres
+    environment:
+      POSTGRES_USER: patient_user
+      POSTGRES_PASSWORD: patient_password
+      POSTGRES_DB: patient_db
+    ports:
+      - "5000:5432"
+    volumes:
+      - patient_db_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "patient_user", "-d", "patient_db" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Billing Service Database
+#  billing-db:
+#    image: postgres:latest
+#    container_name: billing-postgres
+#    environment:
+#      POSTGRES_USER: billing_user
+#      POSTGRES_PASSWORD: billing_password
+#      POSTGRES_DB: billing_db
+#    ports:
+#      - "5433:5432"
+#    volumes:
+#      - billing_db_data:/var/lib/postgresql/data
+#    networks:
+#      - app-network
+#    healthcheck:
+#      test: ["CMD-SHELL", "pg_isready -U billing_user"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+
+  # Patient Service
+  patient-service:
+    build:
+      context: ./patient-service
+      dockerfile: Dockerfile
+    container_name: patient-service
+    ports:
+      - "4000:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://patient-db:5432/patient_db
+      SPRING_DATASOURCE_USERNAME: patient_user
+      SPRING_DATASOURCE_PASSWORD: patient_password
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+    volumes:
+      - ./patient-service/src:/app/src
+      - ./patient-service/target:/app/target
+    depends_on:
+      patient-db:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  # Billing Service
+  billing-service:
+    build:
+      context: ./billing-service
+      dockerfile: Dockerfile
+    container_name: billing-service
+    ports:
+      - "4001:4001"
+      - "9001:9001"
+    volumes:
+      - ./billing-service/src:/app/src
+      - ./billing-service/target:/app/target
+#    environment:
+#      SPRING_DATASOURCE_URL: jdbc:postgresql://billing-db:5432/billing_db
+#      SPRING_DATASOURCE_USERNAME: billing_user
+#      SPRING_DATASOURCE_PASSWORD: billing_password
+#      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+#    depends_on:
+#      billing-db:
+#        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  patient_db_data:
+  billing_db_data:
+
